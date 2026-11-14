@@ -362,3 +362,81 @@ def test_a_fresh_summary_carries_the_word_count_not_the_artifact_path(
     assert summary["word_count"] == 2 and summary["segments"] == 1
     assert summary["language"] == "zh"
     assert summary["words"] == project / "transcript" / "VID_hi.words.json"  # the artifact path
+
+
+# --- the weights path (the reviewed runs re-resolved from the global cache) ---
+
+
+def test_transcribe_media_loads_the_resolved_project_snapshot_not_the_repo_id(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """mlx-whisper resolves a repo id through the ambient HF env (the global
+    ~/.cache), so a warm project cache is invisible to it. The caller must hand
+    over the resolved snapshot path — assert that is what reaches the model."""
+    captured: dict[str, object] = {}
+
+    class _StubWhisper:
+        @staticmethod
+        def transcribe(audio: str, **kwargs: object) -> dict:
+            captured.update(kwargs)
+            return {"language": "zh", "segments": []}
+
+    monkeypatch.setattr(transcribe, "_mlx_whisper", lambda: _StubWhisper)
+    monkeypatch.setattr(transcribe, "_set_mlx_memory_limits", lambda: None)
+    wav = tmp_path / "audio.wav"
+    wav.write_bytes(b"not-really-audio")
+    monkeypatch.setattr(transcribe, "extract_audio", lambda media, ffmpeg: wav)
+
+    snapshot = tmp_path / "models" / "hf-cache" / "models--mlx-community--whisper-large-v3-turbo" / "snapshots" / "abc"
+    snapshot.mkdir(parents=True)
+    transcribe.transcribe_media(tmp_path / "video.mp4", snapshot, "zh")
+
+    assert captured["path_or_hf_repo"] == str(snapshot)  # the project snapshot, not the repo id
+    assert captured["language"] == "zh"
+
+
+def test_transcribe_project_passes_ensure_snapshot_to_the_model_run(
+    ready_project: dict, analysis_settings, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The wiring: weights.ensure's return value (the resolved project snapshot)
+    is the path the model run loads — discarding it is what sent the reviewed
+    runs to the global cache."""
+    from aclip.env import paths
+
+    analysis_settings()
+    project = paths().project_root / "projects" / "VID"
+    (project / "download").mkdir(parents=True)
+    media = project / "download" / "VID_hi.mp4"
+    media.write_bytes(b"not-really-video")
+    (project / "transcript").mkdir(parents=True)
+
+    snapshot = ready_project["hf_cache"] / "models--mlx-community--whisper-large-v3-turbo" / "snapshots" / "abc"
+    monkeypatch.setattr(transcribe.weights, "ensure", lambda *a, **k: snapshot)
+
+    seen: dict[str, object] = {}
+
+    def _capture(_media: Path, path_or_hf_repo: object, _language: str) -> dict:
+        seen["path"] = path_or_hf_repo
+        return {
+            "language": "zh",
+            "segments": [{"start": 0.0, "end": 1.0, "text": "你好", "words": [{"word": "你", "start": 0.0, "end": 0.5}]}],
+        }
+
+    monkeypatch.setattr(transcribe, "transcribe_media", _capture)
+    summary = transcribe.transcribe_project("VID")
+    assert seen["path"] == snapshot  # ensure's snapshot reaches the model run
+    assert summary["word_count"] == 1  # the canned segments' one word
+
+
+def test_cli_main_pins_the_contract_env_for_in_process_library_calls(
+    ready_project: dict, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Subprocesses get child_env; in-process library calls (mlx-whisper's
+    snapshot_download) read os.environ — cli.main must pin it there too. Runs
+    the real doctor against the fake checkout as the witnessed dispatch."""
+    from aclip import cli
+
+    monkeypatch.setattr(os, "environ", {**os.environ})  # a private copy for this test
+    assert cli.main(["doctor"]) == 0  # the fake checkout is fully ready
+    assert os.environ["HF_HUB_CACHE"] == str(ready_project["hf_cache"])
+    assert os.environ["PROJECT_ROOT"] == str(ready_project["hf_cache"].parent.parent)

@@ -106,15 +106,24 @@ def extract_audio(media: Path, ffmpeg_bin: Path) -> Path:
     return wav
 
 
-def transcribe_media(media: Path, model: str, language: str) -> dict[str, Any]:
-    """Run mlx-whisper with word timestamps; returns the raw result dict."""
+def transcribe_media(media: Path, path_or_hf_repo: str | Path, language: str) -> dict[str, Any]:
+    """Run mlx-whisper with word timestamps; returns the raw result dict.
+
+    ``path_or_hf_repo`` is the resolved PROJECT snapshot path (what
+    ``weights.ensure`` returns), never the bare repo id: mlx-whisper resolves a
+    repo id through ``snapshot_download(repo_id=...)`` with no ``cache_dir``,
+    which consults the ambient ``$HF_HUB_CACHE``/``$HF_HOME`` — the machine's
+    global ``~/.cache`` — so a repo id bypasses the warm project cache and
+    re-resolves (re-creating the global stub) there. A path exists on disk, so
+    ``load_models`` uses it directly and the weights contract holds end to end.
+    """
     whisper = _mlx_whisper()
     _set_mlx_memory_limits()
     wav = extract_audio(media, paths().ffmpeg_bin)
     try:
         return whisper.transcribe(
             str(wav),
-            path_or_hf_repo=model,
+            path_or_hf_repo=str(path_or_hf_repo),
             word_timestamps=True,
             language=language,
             verbose=False,
@@ -212,9 +221,11 @@ def transcribe_project(
     resolved = language if language is not None else settings_module.load_settings().language
     model = model or settings_module.load_settings().model or DEFAULT_MODEL
     # Preflight: the weights must resolve from the PROJECT cache (ticket #27).
-    weights.ensure(model, on_plan=on_preflight)
+    # The returned snapshot path is what the model run loads — see transcribe_media
+    # on why the repo id is never handed to mlx-whisper.
+    snapshot = weights.ensure(model, on_plan=on_preflight)
     media = find_media(project_dir)
-    result = transcribe_media(media, model, resolved)
+    result = transcribe_media(media, snapshot, resolved)
     n_words = ensure_speech(result)  # hard failure before anything is written
     written = write_outputs(result, project_dir, video_id)
     return {

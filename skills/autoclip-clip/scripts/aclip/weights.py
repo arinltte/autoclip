@@ -1,11 +1,12 @@
 """Whisper weights preflight — the model resolves from the PROJECT folder
 (ticket #27; ported from the app era's ``tools/whisper_preflight.py``).
 
-mlx-whisper resolves its model via a plain ``snapshot_download`` that consults
-``$HF_HUB_CACHE`` first; the env contract pins that to
-``<project>/models/hf-cache``, so "the weights are in the project folder" means
-"snapshot_download resolves them from that cache dir". This module makes that
-true, offline-first:
+mlx-whisper resolves a REPO ID via a plain ``snapshot_download`` with no
+``cache_dir`` — that consults the ambient ``$HF_HUB_CACHE``/``$HF_HOME``, i.e.
+the machine's global ``~/.cache``, NOT this project's cache. So the caller
+hands mlx-whisper the PATH this module resolved (``transcribe`` does), and
+``cli.main`` pins the contract env for any other in-process resolution. This
+module makes "the weights are in the project folder" true, offline-first:
 
 1. project cache present  → warm: zero network, no action;
 2. global cache present   → copy the ``models--<org>--<name>`` tree in
