@@ -17,6 +17,15 @@ second sequence as noise, which distorts agreement on 16k-token prose; disabled
 is the honest token-agreement reading. Filler-stripped repeats the metric on
 the streams minus the filler tokens listed below. Both numbers are pinned by
 the golden fixture — a metric change that moves them is a deliberate act.
+
+**Chinese needs single-character tokens.** Whisper's Chinese output is
+character-fragmented (``我 是 在 一个 崇 伤 的`` — 8222 whitespace-separated
+fragments) while the site's zh captions are dense (``我是在一个崇尚的家庭长大``);
+``\\b[\\w']+\\b`` runs never match across the space, so a healthy zh pair
+measured 0.0024 and every Chinese video tripped the below-threshold question
+(run ZVVmpBfexLs). So a CJK-dominant text tokenizes per character, whitespace
+stripped: the two streams then agree on the characters themselves. The English
+path is untouched — the golden pin keeps it byte-identical.
 """
 
 from __future__ import annotations
@@ -48,6 +57,25 @@ _SRT_CUE = re.compile(
 )
 _TOKEN = re.compile(r"\b[\w']+\b")
 
+# CJK ideographs, kana, and the CJK-symbol/fullwidth bands: a text dominated
+# by these tokenizes per character (see the module docstring on the
+# fragmentation of Whisper's Chinese output).
+_CJK_RE = re.compile("[\u3000-\u303f\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff\uff00-\uffef\u3040-\u30ff]")
+
+
+def _cjk_dominant(text: str) -> bool:
+    """True when CJK characters are at least half of the text's letters.
+
+    The threshold keeps mixed content (an English podcast quoting a Chinese
+    name) on the word-token path while a Chinese recording — where Whisper's
+    fragmentation is total — takes the character path.
+    """
+    letters = [ch for ch in text if ch.isalpha()]
+    if not letters:
+        return False
+    cjk = sum(1 for ch in letters if _CJK_RE.match(ch))
+    return cjk * 2 >= len(letters)
+
 
 def _seconds(h: int, m: int, s: int, ms: int) -> float:
     return h * 3600 + m * 60 + s + ms / 1000.0
@@ -70,8 +98,16 @@ def parse_srt(text: str) -> list[dict[str, Any]]:
 
 
 def tokenize(text: str) -> list[str]:
-    """Lowercased word tokens (possessives stay attached: "what's" is one)."""
-    return _TOKEN.findall(text.lower())
+    """Lowercased word tokens (possessives stay attached: "what's" is one).
+
+    A CJK-dominant text yields single-character tokens (alphanumerics only,
+    whitespace dropped) — the only reading under which Whisper's fragmented
+    Chinese and the site's dense captions can agree.
+    """
+    lowered = text.lower()
+    if _cjk_dominant(lowered):
+        return [ch for ch in lowered if ch.isalnum()]
+    return _TOKEN.findall(lowered)
 
 
 def strip_fillers(tokens: Sequence[str]) -> list[str]:

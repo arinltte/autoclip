@@ -51,7 +51,7 @@ these words only explain it. Write a value by editing the file. Two keys are
 | Key | What it does | Safe to hand-edit? |
 | --- | --- | --- |
 | `model` | Which NVIDIA model does the thinking. Blank = your agent's own model. | **Agent-only** |
-| `language` | The spoken language of the videos. `en` by default. Never use `auto` — it once heard an English podcast as Hindi. | Yes — but know what you speak |
+| `language` | The spoken language of the videos, as a whisper code. `en` by default; `zh` for Chinese (the captions then render in Chinese), `ja` for Japanese. Never use `auto` — it once heard an English podcast as Hindi. | Yes — but know what you speak |
 | `prefer` | Whose wording the captions keep when the two tracks disagree badly: `whisper`, `youtube` or `both`. Set once, by the run, when it asks you. | Yes — but let the ask set it |
 | `similarity_threshold` | How alike the two transcripts must be before the tool trusts the site's wording. `0.85` is measured, not guessed — leave it. | Yes — but changing it changes when you get asked |
 | `parallelism` | How many analysis chunks run at once. Keep `1` — the model key allows 40 calls a minute and a day-long lockout. | **Agent-only** |

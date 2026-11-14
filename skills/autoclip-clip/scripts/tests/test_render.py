@@ -259,6 +259,30 @@ def test_build_ass_karaoke_from_word_timings_clip_local_and_sped() -> None:
     assert dialogue.split(",")[3] == "Cap"  # Layer,Start,End,Style
 
 
+def test_build_ass_karaoke_cjk_words_carry_no_trailing_space() -> None:
+    """Run ZVVmpBfexLs: zh words are character fragments; a trailing space on
+    each {\\k} span shows gaps between the characters (崇 伤), and there ASS's
+    concatenation is the correct render."""
+    entries = render.parse_srt(SRT)
+    words = render.load_words(
+        {
+            "segments": [
+                {
+                    "words": [
+                        {"word": "崇", "start": 10.2, "end": 10.6},
+                        {"word": "伤", "start": 10.6, "end": 11.0},
+                    ]
+                }
+            ]
+        }
+    )
+    ass = render.build_ass(entries, words, 10.0, 12.0, SETTINGS, speed=1.0)
+    dialogue = [line for line in ass.splitlines() if line.startswith("Dialogue:")][0]
+    assert dialogue.count("{\\k") == 2
+    assert "崇{\\k" in dialogue  # the spans concatenate — no gap between them
+    assert "崇 " not in dialogue and " 伤" not in dialogue
+
+
 def test_build_ass_scales_the_timeline_by_speed() -> None:
     entries = render.parse_srt(SRT)
     words = render.load_words({"segments": [{"words": WORDS}]})

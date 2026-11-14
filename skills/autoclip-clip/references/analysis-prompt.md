@@ -110,7 +110,7 @@ markdown fence, no prose, no explanations alongside. Each Candidate:
 
   {
     "score":  int 0-100,        // how worth-clipping it is; 100 = must-see
-    "title": string,            // short, in your own words (max ~80 chars)
+    "title": string,            // short, in the recording's own language (see the Language line above), in your own words (max ~80 chars)
     "reason": string,           // 1-2 sentences: why this is worth watching
     "start": number of seconds, // video-absolute, >= {{start_sec}}
     "end":   number of seconds  // video-absolute, <= {{end_sec}}

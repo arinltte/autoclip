@@ -126,8 +126,10 @@ names (the key in backticks):
 1. **Which NVIDIA model should analyse the video?** → `model:` (default: blank
    = the Coding Agent's own model). Only NVIDIA NIM models are ever used by
    this project — never configure another provider.
-2. **Spoken language of the videos?** → `language:` (default: `en`). Never use
-   auto-detection: whisper misdetected an English podcast as Hindi once.
+2. **Spoken language of the videos?** → `language:` (default: `en`). A whisper
+   code: `zh` for Chinese (the YouTube track then resolves to `zh-Hans`/`zh-Hant`
+   by prefix), `ja` for Japanese, and so on. Never use auto-detection: whisper
+   misdetected an English podcast as Hindi once.
 3. **How similar must the two transcript tracks be to trust the API wording?**
    → `similarity_threshold:` (default: `0.85` — calibrated on a real pair; do
    not change it casually).

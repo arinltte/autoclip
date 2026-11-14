@@ -209,3 +209,77 @@ def test_the_whisper_only_report_carries_the_duration_too(tmp_path: Path) -> Non
     assert report["comparison"] == "skipped"
     assert report["duration_sec"] == 4.0
     assert report["flagged_fraction"] is None
+
+
+# --- the CJK pair (run ZVVmpBfexLs: a healthy zh pair read 0.0024) ---------------
+
+ZH_SRT = """1
+00:00:00,000 --> 00:00:02,000
+我 是 在 一个 崇 伤 的 家 庭 长 大
+
+2
+00:00:02,000 --> 00:00:04,000
+从 小 就 很 明 确 知道 说
+"""
+
+ZH_TRACK = {
+    "video_id": "VID",
+    "language_code": "zh-Hans",
+    "lines": [
+        {"text": "我是在一个崇尚的家庭长大", "start": 0.0, "duration": 2.0},
+        {"text": "从小就很明确知道说", "start": 2.0, "duration": 2.0},
+    ],
+}
+
+
+def test_a_chinese_pair_takes_the_character_token_path() -> None:
+    """Whisper fragments Chinese into character-level words; the site's zh
+    captions are dense. Only character tokens let the two streams agree — a
+    healthy pair measured 0.0024 on word tokens and tripped the question."""
+    agreement = compare.track_agreement("我 是 在 一个 崇 尚 的 家 庭 长 大", "我是在一个崇尚的家庭长大")
+    assert agreement["whisper_tokens"] == agreement["youtube_tokens"] == 12
+    assert agreement["raw"] == 1.0  # the same twelve characters
+
+
+def test_the_character_path_leaves_the_golden_english_pin_alone() -> None:
+    """Latin text — even with a quoted Chinese name — is not CJK-dominant and
+    keeps word tokens, so the golden pin's token counts cannot drift."""
+    assert compare.tokenize("my friend 伟 明 said hi") == ["my", "friend", "伟", "明", "said", "hi"]
+    assert compare.tokenize("Hello there friends") == ["hello", "there", "friends"]
+
+
+def test_a_healthy_chinese_pair_adopts_whisper(tmp_path: Path) -> None:
+    """The real ZVVmpBfexLs numbers, miniaturised: the pair agrees (the run
+    measured 0.9279) so the run continues silently instead of asking."""
+    project = _make_project(tmp_path)
+    (project / "transcript" / "VID_hi.srt").write_text(ZH_SRT, encoding="utf-8")
+    (project / "transcript" / "youtube_track.json").write_text(
+        json.dumps(ZH_TRACK), encoding="utf-8"
+    )
+    report = compare.build_report(project, "VID")
+    assert report["comparison"] == "compared"
+    assert report["decision"] == "adopt_whisper"
+    assert report["similarity_filler_stripped"] >= report["threshold"] == 0.85
+
+
+def test_a_really_diverged_chinese_pair_still_asks(tmp_path: Path) -> None:
+    """The character path is not a rubber stamp: an unrelated zh track below
+    threshold still carries the one question."""
+    project = _make_project(tmp_path)
+    (project / "transcript" / "VID_hi.srt").write_text(ZH_SRT, encoding="utf-8")
+    (project / "transcript" / "youtube_track.json").write_text(
+        json.dumps(
+            {
+                "video_id": "VID",
+                "language_code": "zh-Hans",
+                "lines": [
+                    {"text": "今 天 我 们 来 聊 另 外 一 个 话 题", "start": 0.0, "duration": 2.0},
+                    {"text": "完 全 不 相 干 的 内 容", "start": 2.0, "duration": 2.0},
+                ],
+            }
+        ),
+        encoding="utf-8",
+    )
+    report = compare.build_report(project, "VID")
+    assert report["decision"] == "ask"
+    assert report["ask"]["question"] == "ask the user: A whisper / B youtube / C both"

@@ -29,7 +29,7 @@ from typing import Any, Callable, Mapping, Sequence
 
 from aclip import cues as cues_module
 from aclip import transcript_fetch
-from aclip.cues import Cue, py_round
+from aclip.cues import Cue, is_cjk, py_round
 from aclip.env import child_env, paths
 
 # --- the preset -----------------------------------------------------------------
@@ -556,6 +556,11 @@ def build_ass(
     speed, min 1 cs; the trailing space belongs to the highlighted span — without
     it ASS renders words concatenated). Every dialogue line carries the
     fade/pop-in prefix.
+
+    **A CJK word carries no trailing space.** Chinese words arrive as
+    character-level fragments (``崇`` ``伤``); a space after each would show as
+    gaps between the characters (``崇 伤``), and there ASS's concatenation is
+    the correct render, not the defect. English is untouched.
     """
     cap = settings.get("caption", {})
     cap_style = cap.get("style", "karaoke")
@@ -580,7 +585,10 @@ def build_ass(
             for index, word in enumerate(cue_words):
                 nxt = cue_words[index + 1].start if index + 1 < len(cue_words) else end
                 kcs = max(py_round((nxt - word.start) / speed * 100.0), 1)
-                parts.append(f"{{\\k{kcs}}}{word.word} ")
+                # the trailing space keeps English words apart in ASS; a CJK
+                # word's fragments must concatenate instead
+                tail = "" if is_cjk(word.word[-1]) else " "
+                parts.append(f"{{\\k{kcs}}}{word.word}{tail}")
             line_text = "".join(parts)
         else:
             line_text = text

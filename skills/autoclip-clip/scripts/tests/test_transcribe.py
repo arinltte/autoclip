@@ -66,6 +66,49 @@ def test_a_long_pause_breaks_the_cue() -> None:
     assert [cue.text for cue in built] == ["one", "two"]
 
 
+# --- the Chinese seams (run ZVVmpBfexLs: zh cues read 崇 伤 的 家 庭) -------------
+
+
+def test_a_chinese_cue_joins_its_fragments_without_spaces() -> None:
+    """Whisper's zh words arrive as character fragments (崇 / 伤 for 崇尚); the
+    space join showed gaps between every character on screen."""
+    built = cues_module.rebuild_cues_from_segments(
+        [_seg([_word("崇", 0.0, 0.4), _word("尚", 0.4, 0.8), _word("的", 0.8, 1.2)])]
+    )
+    assert [cue.text for cue in built] == ["崇尚的"]
+
+
+def test_the_seam_keeps_its_space_between_two_latin_words() -> None:
+    """The English behaviour the golden fixtures pin is untouched."""
+    built = cues_module.rebuild_cues_from_segments(
+        [_seg([_word("world", 0.0, 0.5), _word("first", 0.5, 1.0)])]
+    )
+    assert [cue.text for cue in built] == ["world first"]
+
+
+def test_a_latin_to_cjk_seam_keeps_one_space_each_side() -> None:
+    """A sponsor line in the middle of Chinese prose: world first 万里会."""
+    built = cues_module.rebuild_cues_from_segments(
+        [_seg([
+            _word("world", 0.0, 0.5), _word("first", 0.5, 1.0),
+            _word("万", 1.0, 1.4), _word("里", 1.4, 1.8), _word("会", 1.8, 2.2),
+        ])]
+    )
+    assert [cue.text for cue in built] == ["world first 万里会"]
+
+
+def test_a_fullwidth_sentence_mark_breaks_the_cue() -> None:
+    """。 ends a Chinese sentence exactly as . ends an English one (after 1.2 s)."""
+    quick = cues_module.rebuild_cues_from_segments(
+        [_seg([_word("好了", 0.0, 0.5), _word("。", 0.5, 0.8), _word("下一段", 0.8, 1.3)])]
+    )
+    assert len(quick) == 1  # too short to break
+    slow = cues_module.rebuild_cues_from_segments(
+        [_seg([_word("好了", 0.0, 1.3), _word("。", 1.3, 1.5), _word("下一段", 1.5, 2.5)])]
+    )
+    assert [cue.text for cue in slow] == ["好了。", "下一段"]
+
+
 def test_whitespace_only_words_and_wordless_segments_are_skipped() -> None:
     built = cues_module.rebuild_cues_from_segments(
         [
@@ -280,3 +323,42 @@ def test_an_existing_whisper_track_is_replayed_not_re_transcribed(
     assert summary["reused"] is True
     assert summary["word_count"] == 0 and summary["segments"] == 1
     assert summary["srt"] == project / "transcript" / "VID_hi.srt"
+
+
+def test_a_fresh_summary_carries_the_word_count_not_the_artifact_path(
+    ready_project, monkeypatch, analysis_settings
+) -> None:
+    """The CLI printed 'words: <path>' — write_outputs' keys overwrote the count
+    the summary line quotes. A fresh run reports the count, the reused path the
+    same; the artifact paths stay under their own keys."""
+    analysis_settings()
+    from aclip.env import paths
+
+    project = paths().project_root / "projects" / "VID"
+    (project / "download").mkdir(parents=True)
+    media = project / "download" / "VID_hi.mp4"
+    media.write_bytes(b"not-really-video")
+    (project / "transcript").mkdir(parents=True)
+    monkeypatch.setattr(transcribe.weights, "ensure", lambda *a, **k: None)
+    monkeypatch.setattr(transcribe, "find_media", lambda project_dir: media)
+    canned = {
+        "language": "zh",
+        "segments": [
+            {
+                "start": 0.0,
+                "end": 1.0,
+                "text": "你好",
+                "words": [
+                    {"word": "你", "start": 0.0, "end": 0.5, "probability": 0.9},
+                    {"word": "好", "start": 0.5, "end": 1.0, "probability": 0.9},
+                ],
+            }
+        ],
+    }
+    monkeypatch.setattr(transcribe, "transcribe_media", lambda media, model, language: canned)
+
+    summary = transcribe.transcribe_project("VID")
+
+    assert summary["word_count"] == 2 and summary["segments"] == 1
+    assert summary["language"] == "zh"
+    assert summary["words"] == project / "transcript" / "VID_hi.words.json"  # the artifact path

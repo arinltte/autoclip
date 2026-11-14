@@ -10,6 +10,13 @@ deterministically regroups the flattened words into caption-friendly cues
 * break at a cue of 4.0 s or 38 characters (single-line 9:16 captions),
 * break at long pauses (gap > 1.2 s).
 
+**Chinese joins without spaces.** Whisper's Chinese words arrive as
+character-level fragments (``崇`` ``伤`` for 崇尚); a space-joined cue reads
+``崇 伤 的 家 庭`` and the karaoke render highlights the fragments one by one.
+A CJK-JOINED cue recovers the intended characters (``崇尚的家庭``). English is
+untouched — the join inserts a space between two words unless BOTH sides of
+the seam are CJK, so the committed golden fixtures render byte-identical.
+
 The renders are byte-exact with the Python pipeline the app frozen its golden
 fixtures against: cues json is ``json.dumps(cues, ensure_ascii=False, indent=1)``
 (CPython float repr, key order start/end/text) and the cue SRT rounds half to
@@ -20,6 +27,7 @@ from __future__ import annotations
 
 import json
 import math
+import re
 from dataclasses import dataclass
 from typing import Any, Mapping, Sequence
 
@@ -28,7 +36,33 @@ MAX_CHARS = 38
 MIN_DUR_ON_PUNCT = 1.2
 PAUSE_BREAK = 1.2
 
-_SENTENCE_END = {".", "!", "?", "…"}
+# The sentence-ending punctuation that closes a cue: Latin full stops plus the
+# fullwidth marks CJK writing uses. A Chinese sentence otherwise never breaks
+# on punctuation (its 4.0 s / 38-character limits carry it, one run-on line).
+_SENTENCE_END = {".", "!", "?", "…", "。", "！", "？", "；", "﹔", "﹁"}
+
+# CJK ideographs, kana, and the CJK-symbol/fullwidth bands (。，！？): the
+# seam characters whose join carries no space.
+_CJK_RE = re.compile("[\u3000-\u303f\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff\uff00-\uffef\u3040-\u30ff]")
+
+
+def is_cjk(ch: str) -> bool:
+    """One character is a CJK ideograph or kana (the no-space seam)."""
+    return bool(ch) and _CJK_RE.match(ch) is not None
+
+
+def join_words(words: Sequence[str]) -> str:
+    """The cue's words as its text: a space between two non-CJK words, none
+    across a CJK seam (``world first`` + ``万`` ``里`` ``会`` → ``world first
+    万里会``)."""
+    out = ""
+    previous = ""
+    for word in words:
+        if out and not (is_cjk(previous[-1]) and is_cjk(word[0])):
+            out += " "
+        out += word
+        previous = word
+    return out
 
 
 @dataclass(frozen=True)
@@ -127,7 +161,7 @@ def _flush(
     if cur_words:
         if cur_start is None:
             raise ValueError("an open cue always has a start")
-        cues.append(Cue(cur_start, cur_end, " ".join(cur_words)))
+        cues.append(Cue(cur_start, cur_end, join_words(cur_words)))
 
 
 def cue_duration_stats(cues: Sequence[Cue]) -> tuple[float, float, float] | None:

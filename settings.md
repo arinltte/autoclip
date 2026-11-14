@@ -5,7 +5,7 @@ lines below; grouped by pipeline stage, each with a short plain-language gloss.
 
 ## Analysis
 model: — the Coding Agent's own model; leave blank unless you need an explicit override
-language: en — the spoken language to transcribe; never "auto" (whisper once misdetected an English podcast as Hindi)
+language: en — the spoken language to transcribe, as a whisper code (zh for Chinese, which also picks up the zh-Hans/zh-Hant YouTube captions; ja for Japanese); never "auto" (whisper once misdetected an English podcast as Hindi)
 similarity_threshold: 0.85 — how alike two moments must be to count as the same; calibrated on the real X5HIcE2BRuc pair, never change
 prefer: whisper — which track's wording the captions use: whisper / youtube / both; the compare step records your answer here when the two tracks disagree, and never asks twice
 parallelism: 1 — analysis chunks run at once; keep at 1 (the NVIDIA 40 requests/minute rule)

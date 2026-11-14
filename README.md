@@ -41,6 +41,14 @@ The clip playing on the right is
 Questions about any setting? Ask for the **autoclip-help** skill — it explains
 everything in plain language and reads your live `settings.md`.
 
+## Any spoken language
+
+Transcription, captions, and the title card follow the `language:` setting —
+`en`, `zh` (which picks up the `zh-Hans`/`zh-Hant` Chinese YouTube captions),
+`ja`, and whisper's other codes. AutoClip has been run end to end on an English
+podcast (09Dl5rO6TlY) and a Chinese one (ZVVmpBfexLs): the Chinese run renders
+clean Chinese captions and a wrapped Chinese title card.
+
 ## Tested with
 
 AutoClip is exercised end to end with the **PI Coding Agent** on two models,

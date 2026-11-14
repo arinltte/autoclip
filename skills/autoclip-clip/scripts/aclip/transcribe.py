@@ -221,7 +221,7 @@ def transcribe_project(
         "language": result.get("language"),
         "model": model,
         "segments": len(result.get("segments", [])),
-        "words": n_words,
+        "word_count": n_words,
         "media": str(media),
         **written,
     }
@@ -265,7 +265,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         print("already transcribed — skipped (the Whisper Track replays from the Project)")
     for key in ("words", "cues", "srt"):
         print(f"{'reused' if summary.get('reused') else 'written'}: {summary[key]}")
-    print(f"language: {summary['language']}  segments: {summary['segments']}  words: {summary['words']}")
+    # word_count — not summary['words'], which write_outputs overwrote with the path
+    print(f"language: {summary['language']}  segments: {summary['segments']}  words: {summary['word_count']}")
     return 0
 
 
