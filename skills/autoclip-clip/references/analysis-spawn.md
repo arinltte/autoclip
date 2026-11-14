@@ -99,16 +99,26 @@ an incomplete answer was never an answer.
 
 ## Branch 5 — a runaway child (the task-less symptom)
 
-A task-**bearing** child is bounded by its prompt (at most 3 turns, one file)
-and finishes in minutes, so a child still alive well past ~10 minutes is almost
-certainly task-less — it never got the preamble and is exploring. Do not steer
-it (that doubles the spend). If it eventually hands back a file, that file was
-produced without a mission and is NOT trusted by default: prefer a clean
-re-spawn WITH `task` (Branch 1). Only as a last resort — never the first choice
-— may you salvage it, and then only through the full gate: `validate` **and** an
-explicit window-bounds check against its chunk's `start_sec`/`end_sec` before
-`record`, noted as a salvage in the report. The runaway is prevented upstream by
-the spawn guard; this branch only bounds the cost when that guard missed one.
+A task-**bearing** child is bounded by its prompt (at most 3 tool turns, one
+file), but "bounded" is NOT "fast": on this model (step-5-preview on NIM at
+high thinking, ~2.5–7 tokens/second) a bounded child makes four model turns and
+took **1.9 to 29 minutes** end to end in the reviewed runs (the 0eDJpn-emaQ
+run's chunk_007 took 19.4 minutes; the W8IcUjMkGhg run's chunk_006 took 29).
+The clock is therefore not the signal — **its calls are**: a bounded child's
+only calls are the three named in its prompt (print the window, write the file,
+verify it). A child whose calls `ls`/`find`/`grep` the repo, read `AGENTS.md`
+or skill files, or open any file other than its one transcript artifact never
+got the preamble and is exploring. Treat a child with no answer file still
+alive past ~45 minutes as runaway on that behavioural reading.
+
+Do not steer it (that doubles the spend). If it eventually hands back a file,
+that file was produced without a mission and is NOT trusted by default: prefer a
+clean re-spawn WITH `task` (Branch 1). Only as a last resort — never the first
+choice — may you salvage it, and then only through the full gate: `validate`
+**and** an explicit window-bounds check against its chunk's
+`start_sec`/`end_sec` before `record`, noted as a salvage in the report. The
+runaway is prevented upstream by the spawn guard; this branch only bounds the
+cost when that guard missed one.
 
 ## One anti-pattern worth naming
 

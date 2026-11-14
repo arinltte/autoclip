@@ -40,7 +40,11 @@ every test clone therefore fails with "did not resolve from the project cache
 after copy" — the recovery recipe in the setup skill's Step 2.3 handles it
 (clear `models/hf-cache`, point `HF_HOME` at an empty throwaway directory,
 re-run). The one-time fix on this machine is to delete that stub directory; do
-that and later clones take the normal warm path.
+that and later clones take the normal warm path. Note that the transcribe no
+longer consults the global cache at all — it loads the resolved project
+snapshot path, and `aclip`'s entry point pins the contract env for any other
+in-process resolution — so the stub can no longer re-appear mid-run (it used to
+re-create itself on every transcribe) or break a warm-cache run.
 
 ## Vocabulary
 Use the terms in the root `GLOSSARY.md` — Project, YouTube Track, Whisper Track,

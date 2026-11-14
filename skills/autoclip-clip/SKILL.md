@@ -105,7 +105,12 @@ The Video Id comes from the link (`watch?v=`, `youtu.be/`, `/shorts/`…). Name 
 4. **Both transcript tracks** — `python -m aclip transcript-fetch <Video Id>`
    (the YouTube Track; no captions → the run goes whisper-only, silently) and
    `python -m aclip transcribe <Video Id>` (the Whisper Track: word-level
-   timings, the weights warm from the project cache).
+   timings, the weights warm from the project cache — the resolved snapshot
+   path is what the model run loads, so the machine's global HF cache is never
+   consulted). **Set `language:` in `settings.md` to the recording's language
+   first** — a whisper code: `en`, `zh` for Chinese (the YouTube track then
+   resolves to `zh-Hans`/`zh-Hant` by prefix and whisper transcribes Chinese),
+   `ja`, and so on. Never `auto`.
    A transcription with no words at all (zero-speech media) is a hard failure
    (interrupt).
 5. **Compare** — `python -m aclip compare <Video Id>` reads
@@ -122,6 +127,13 @@ The Video Id comes from the link (`watch?v=`, `youtu.be/`, `/shorts/`…). Name 
      the answer in `settings.md` as `prefer:` and never ask again. B/C then
      render the YouTube wording on line-level timings (word timings are never
      invented), so the karaoke captions become whole-line captions.
+   - **A Chinese pair is scored per character, not per word** (compare's CJK
+     tokenization): whisper's Chinese track is character-fragmented
+     (`我 是 在 一个 崇 伤 的`) while the site's `zh-Hans` captions are dense
+     (`我是在一个崇尚的家庭长大`), and character tokens agree at the ~0.9 a
+     healthy English pair does. A below-threshold reading on a zh run is
+     therefore GENUINE divergence — interrupt #3 stands as written; only a
+     truly mismatched pair asks.
 6. **Analyse** — the only model work, and it stays yours to spawn:
    - `python -m aclip.analysis plan projects/<Video Id>` (a module entry, NOT
      an `aclip` subcommand) prints the dry-run plan: chunk boundaries, cache
@@ -139,8 +151,7 @@ The Video Id comes from the link (`watch?v=`, `youtu.be/`, `/shorts/`…). Name 
        task: <the filled analysis-prompt.md — preamble + prompt, verbatim>,
        async: false,
        cwd: "<repo>/projects/<Video Id>",
-       output: "<repo>/projects/<Video Id>/analyze/.chunk_NNN.result.md",
-       options: { thinking: "high" }
+       output: "<repo>/projects/<Video Id>/analyze/.chunk_NNN.result.md"
      })
      ```
 
@@ -172,7 +183,9 @@ The Video Id comes from the link (`watch?v=`, `youtu.be/`, `/shorts/`…). Name 
        model, starts with no default reads, and holds no `subagent` tool, so it
        cannot spawn children of its own and cascade the quota. Do not guess
        other agent names. Pass no `parallelism` option — it is not a valid key
-       and the call is rejected outright.
+       and the call is rejected outright. No `options` are needed either: the
+       delegate sets no thinking level of its own and inherits this session's
+       (both reviewed runs' children thought at full depth with none passed).
      - The reasoning model is `settings.md`'s `model:` when set, otherwise the
        session's own model (`echo $PI_MODEL`). The prompt's
        `Model to reason with` line already carries that, so `model:` stays blank
@@ -213,9 +226,12 @@ The Video Id comes from the link (`watch?v=`, `youtu.be/`, `/shorts/`…). Name 
      40-requests/minute key.
      The spawn inside that combined turn is the same guarded call — exactly one,
      and confirm its `task` echoed back before you trust the chunk launched. A
-     task-bearing child is bounded by its preamble (at most 3 turns, one file)
-     and finishes in minutes; only a task-less child can run for tens of minutes,
-     so the guard above is also what keeps every child short.
+     task-bearing child is bounded by its preamble (at most 3 tool turns, one
+     file) — four model turns that took **1.9 to 29 minutes** each in the
+     reviewed runs, at 2.5–7 tokens/second on this model at high thinking.
+     Tens of minutes is therefore NORMAL for a bounded child, and the clock is
+     not the runaway signal — its calls are (see
+     `references/analysis-spawn.md` Branch 5).
    - A schema violation is the subagent's to fix. When a spawn misbehaves — a
      429, a malformed call, a child whose report came back empty, a file that
      fails validation — follow `references/analysis-spawn.md`; none of it is
@@ -248,7 +264,13 @@ The Video Id comes from the link (`watch?v=`, `youtu.be/`, `/shorts/`…). Name 
    - **title** — the title card wraps a long title to `max_lines` lines
      (2 by default), keeps `padding_pct` of the frame clear of text, and
      shrinks the font to `min_fontscale` before a third line is used. A title
-     is never truncated and never runs past the frame's edge.
+     is never truncated and never runs past the frame's edge. The wrap budget
+     is per title: a CJK glyph is a full em (1.0) against Latin's calibrated
+     0.62, so a Chinese title wraps at half the character count and breaks at
+     its own punctuation — a 30-character Chinese title that fits one Latin-
+     budget line would be clipped off both edges. The caption style relies on
+     libass's font fallback for CJK glyphs (system fonts cover it on macOS);
+     the title card resolves the PingFang-family CJK font explicitly.
 9. **Report** — write `projects/<Video Id>/output/REPORT.md`: the coverage
    (chunks total vs queried vs cached), the similarity score and the compare
    decision, the flagged spans, every rendered clip's path **with its speed

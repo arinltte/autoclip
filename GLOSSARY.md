@@ -68,6 +68,15 @@ edits are never made in one.
 The bundled Python CLI (`skills/autoclip-clip/scripts/`): doctor, scaffold,
 download, transcript-fetch, transcribe, compare, analysis, curate, render.
 
+**CJK handling**:
+The paths Chinese (and Japanese) text takes through the pipeline: compare
+tokenizes a CJK-dominant text per character (Whisper's Chinese track is
+character-fragmented while the site's captions are dense, so word tokens never
+match); cue joins, karaoke `{\k}` spans, and the title-card wrap carry no space
+across a CJK seam; and the title card budgets a CJK glyph at a full em against
+Latin's calibrated 0.62. English behaviour is byte-identical throughout — the
+golden fixtures pin it.
+
 **Interrupt**:
 One of the four conditions that legitimately stops a run: preflight failure,
 download exhaustion or zero-speech media, below-threshold divergence, or
