@@ -106,6 +106,65 @@ def test_budget_chars_leaves_the_padding_clear() -> None:
     assert render.budget_chars(1080, 46, max_chars=12) == 12  # the override wins
 
 
+# --- the CJK title card (run ZVVmpBfexLs: a zh title clipped off both edges) ---
+
+ZH_TITLE = "中学时代就跑腿代写作业：「自己的功课可以不做，顾客的功课不可以」"
+
+
+def test_a_latin_title_keeps_the_calibrated_budget() -> None:
+    """The Latin pin: an ideograph-free title budgets exactly 0.62 em per char —
+    the golden fit tests below must not move."""
+    assert render.title_glyph_ratio("Can't pay 5,000 ringgit?") == render.MAX_GLYPH_RATIO
+    assert render.budget_chars(1080, 46, title="Can't pay 5,000 ringgit?") == 33
+
+
+def test_a_cjk_title_budgets_a_full_em_per_character() -> None:
+    assert render.title_glyph_ratio(ZH_TITLE) == render.CJK_GLYPH_RATIO == 1.0
+    # 20 chars/line at fontsize 46: 20 * 1.0 * 46 = 920 px, inside the 950 usable
+    assert render.budget_chars(1080, 46, title=ZH_TITLE) == 20
+
+
+def test_a_mixed_title_budgets_the_weighted_average() -> None:
+    ratio = render.title_glyph_ratio("world first 万里会")
+    assert render.MAX_GLYPH_RATIO < ratio < render.CJK_GLYPH_RATIO
+
+
+def test_wrap_title_breaks_a_cjk_run_at_its_own_punctuation() -> None:
+    """A Chinese title has no spaces; the hard split lands after a comma or a
+    colon instead of mid-phrase, and never before an opening bracket."""
+    lines = render.wrap_title(ZH_TITLE, 20)
+    assert lines[0] == "中学时代就跑腿代写作业："  # the latest mark in the window: the colon
+    assert all(len(line) <= 20 for line in lines)
+    assert "".join(lines) == ZH_TITLE  # no character is ever dropped
+
+
+def test_fit_title_keeps_every_cjk_line_inside_the_frame() -> None:
+    """The regression: the 30-character title drew 1334 px on a 1080 frame and
+    was clipped off both edges. Every line now fits the usable width."""
+    body, size = render.fit_title(ZH_TITLE, 1080, 46, max_lines=2)
+    lines = body.split("\n")
+    assert len(lines) <= 2 and size == 46  # wraps, never shrinks to fit
+    usable = 1080 - 2 * 1080 * 0.06
+    for line in lines:
+        assert render.title_glyph_ratio(line) * len(line) * size <= usable
+
+
+def test_fit_title_still_wraps_a_very_long_cjk_title_at_the_floor() -> None:
+    """A 45-character title fits two lines at size 33 (the first step that
+    wraps); a 60-character one still does not fit at the floor and wraps to a
+    third line — never truncated, never overflowing."""
+    body, size = render.fit_title("反" * 45, 1080, 46, max_lines=2, min_fontscale=0.7)
+    # 23 chars/line at size 40 wraps 45 into two lines — the loop stops there
+    assert len(body.split("\n")) == 2 and size == 40
+
+    long_body, long_size = render.fit_title("反" * 60, 1080, 46, max_lines=2, min_fontscale=0.7)
+    lines = long_body.split("\n")
+    assert long_size == 32  # the floor: round(46 * 0.7)
+    budget = render.budget_chars(1080, long_size, title="反" * 60)
+    assert all(len(line) <= budget for line in lines)
+    assert "".join(lines) == "反" * 60  # nothing dropped
+
+
 def test_wrap_title_keeps_words_and_never_drops_a_character() -> None:
     lines = render.wrap_title("Can't pay 5,000 ringgit? \"Just go home and wait to die\"", 33)
     assert lines == ["Can't pay 5,000 ringgit? \"Just go", "home and wait to die\""]

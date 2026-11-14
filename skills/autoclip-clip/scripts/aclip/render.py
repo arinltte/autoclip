@@ -29,7 +29,7 @@ from typing import Any, Callable, Mapping, Sequence
 
 from aclip import cues as cues_module
 from aclip import transcript_fetch
-from aclip.cues import Cue, is_cjk, py_round
+from aclip.cues import Cue, cjk_dominant, is_cjk, py_round
 from aclip.env import child_env, paths
 
 # --- the preset -----------------------------------------------------------------
@@ -200,9 +200,33 @@ def title_exprs(title: Mapping[str, Any]) -> TitleExprs:
 #: ordinary prose runs ~0.48, an all-caps or wide-glyph line ~0.60. 0.62 keeps
 #: headroom for a shouty line and still wraps a normal sentence in two.
 MAX_GLYPH_RATIO = 0.62
+#: a CJK ideograph or fullwidth mark is a FULL em wide — a Chinese title
+#: budgets half the characters a Latin one of the same width does. Run
+#: ZVVmpBfexLs drew a 30-character Chinese title at the Latin budget: 1334 px
+#: on a 1080 frame, clipped off both edges.
+CJK_GLYPH_RATIO = 1.0
 DEFAULT_PADDING_PCT = 6
 DEFAULT_MAX_LINES = 2
 DEFAULT_MIN_FONT_SCALE = 0.7
+
+# the marks a CJK line prefers to break AFTER, and the ones it breaks BEFORE
+# (an opening bracket never starts a line the way a hard split would leave it).
+_CJK_BREAK_AFTER = "，。、；：？！—…”’）】》」』"
+_CJK_BREAK_BEFORE = "（【《「『“‘("
+
+
+def title_glyph_ratio(title: str) -> float:
+    """The title's average glyph width as a fraction of the font size.
+
+    Latin prose keeps the calibrated ``MAX_GLYPH_RATIO``; a CJK character costs
+    a full em. A mixed title ("world first 万里会") is the width-weighted
+    average, so it budgets like neither pure language.
+    """
+    chars = [ch for ch in str(title) if not ch.isspace()]
+    if not chars:
+        return MAX_GLYPH_RATIO
+    widths = sum(CJK_GLYPH_RATIO if is_cjk(ch) else MAX_GLYPH_RATIO for ch in chars)
+    return widths / len(chars)
 
 
 def budget_chars(
@@ -210,18 +234,20 @@ def budget_chars(
     fontsize: int | float,
     padding_pct: float = DEFAULT_PADDING_PCT,
     max_chars: int | None = None,
+    title: str = "",
 ) -> int:
     """How many characters one title line may hold inside the frame's padding.
 
     ``max_chars`` (a settings override) wins outright; otherwise the budget is
-    the usable width divided by ``fontsize * MAX_GLYPH_RATIO``. The floor of 8
-    keeps a pathological ``padding_pct`` from producing a zero-width budget.
+    the usable width divided by ``fontsize * title_glyph_ratio(title)`` — 0.62
+    for Latin, one em per CJK glyph. The floor of 8 keeps a pathological
+    ``padding_pct`` from producing a zero-width budget.
     """
     if max_chars:
         return max(int(max_chars), 8)
     padding = float(frame_width) * float(padding_pct) / 100.0
     usable = float(frame_width) - 2.0 * padding
-    return max(int(usable / (float(fontsize) * MAX_GLYPH_RATIO)), 8)
+    return max(int(usable / (float(fontsize) * title_glyph_ratio(title))), 8)
 
 
 def wrap_title(title: str, budget: int) -> list[str]:
@@ -245,8 +271,9 @@ def wrap_title(title: str, budget: int) -> list[str]:
             if current:
                 lines.append(current)
                 current = ""
-            lines.append(word[:budget])
-            word = word[budget:]
+            cut = _cjk_cut(word, budget)
+            lines.append(word[:cut])
+            word = word[cut:]
         candidate = f"{current} {word}" if current else word
         if len(candidate) > budget and current:
             lines.append(current)
@@ -256,6 +283,23 @@ def wrap_title(title: str, budget: int) -> list[str]:
     if current:
         lines.append(current)
     return lines
+
+
+def _cjk_cut(word: str, budget: int) -> int:
+    """Where a hard-split CJK run breaks: the latest mark inside the window a
+    Chinese line may end or start on (，。：「 after; （「 before), else the
+    budget itself. A Latin word always splits at the budget."""
+    if not cjk_dominant(word):
+        return budget
+    floor = max(budget // 3, 1)
+    cut = budget
+    for index in range(min(len(word), budget)):
+        on_a_mark = index + 1 >= floor and (
+            word[index] in _CJK_BREAK_AFTER or word[index + 1 : index + 2] in _CJK_BREAK_BEFORE
+        )
+        if on_a_mark:
+            cut = index + 1
+    return min(max(cut, 1), budget)
 
 
 def fit_title(
@@ -279,11 +323,11 @@ def fit_title(
     floor = max(round(base * max(float(min_fontscale or 0.0), 0.1)), 8)
     size = base
     while size > floor:
-        if len(wrap_title(title, budget_chars(frame_width, size, padding_pct, max_chars))) <= lines_allowed:
+        if len(wrap_title(title, budget_chars(frame_width, size, padding_pct, max_chars, title))) <= lines_allowed:
             break
         size -= 2
     body = "\n".join(
-        wrap_title(title, budget_chars(frame_width, size, padding_pct, max_chars))
+        wrap_title(title, budget_chars(frame_width, size, padding_pct, max_chars, title))
     )
     return body, size
 

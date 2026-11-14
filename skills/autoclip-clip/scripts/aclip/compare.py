@@ -39,6 +39,7 @@ from typing import Any, Mapping, Sequence
 from aclip import settings as settings_module
 from aclip import transcript_fetch
 from aclip.analysis import duration_from_srt
+from aclip.cues import cjk_dominant
 
 # The pure fillers stripped before the "filler-stripped" agreement number.
 # Discourse markers ("you know", "i mean", "like") are NOT stripped: they are
@@ -56,25 +57,6 @@ _SRT_CUE = re.compile(
     re.S,
 )
 _TOKEN = re.compile(r"\b[\w']+\b")
-
-# CJK ideographs, kana, and the CJK-symbol/fullwidth bands: a text dominated
-# by these tokenizes per character (see the module docstring on the
-# fragmentation of Whisper's Chinese output).
-_CJK_RE = re.compile("[\u3000-\u303f\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff\uff00-\uffef\u3040-\u30ff]")
-
-
-def _cjk_dominant(text: str) -> bool:
-    """True when CJK characters are at least half of the text's letters.
-
-    The threshold keeps mixed content (an English podcast quoting a Chinese
-    name) on the word-token path while a Chinese recording — where Whisper's
-    fragmentation is total — takes the character path.
-    """
-    letters = [ch for ch in text if ch.isalpha()]
-    if not letters:
-        return False
-    cjk = sum(1 for ch in letters if _CJK_RE.match(ch))
-    return cjk * 2 >= len(letters)
 
 
 def _seconds(h: int, m: int, s: int, ms: int) -> float:
@@ -105,7 +87,7 @@ def tokenize(text: str) -> list[str]:
     Chinese and the site's dense captions can agree.
     """
     lowered = text.lower()
-    if _cjk_dominant(lowered):
+    if cjk_dominant(lowered):
         return [ch for ch in lowered if ch.isalnum()]
     return _TOKEN.findall(lowered)
 

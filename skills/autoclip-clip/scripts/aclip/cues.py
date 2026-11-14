@@ -51,6 +51,20 @@ def is_cjk(ch: str) -> bool:
     return bool(ch) and _CJK_RE.match(ch) is not None
 
 
+def cjk_dominant(text: str) -> bool:
+    """True when CJK characters are at least half of the text's letters.
+
+    The threshold keeps mixed content (an English title over a Chinese show)
+    on the Latin path while a CJK recording — where the glyphs are full-width
+    and the text carries no spaces — takes the CJK path.
+    """
+    letters = [ch for ch in text if ch.isalpha()]
+    if not letters:
+        return False
+    cjk = sum(1 for ch in letters if is_cjk(ch))
+    return cjk * 2 >= len(letters)
+
+
 def join_words(words: Sequence[str]) -> str:
     """The cue's words as its text: a space between two non-CJK words, none
     across a CJK seam (``world first`` + ``万`` ``里`` ``会`` → ``world first
